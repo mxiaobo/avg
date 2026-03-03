@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>计算器</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      background: #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+    }
+
+    .calculator {
+      width: 390px;
+      background: #000;
+      border-radius: 54px;
+      padding: 0 16px 20px;
+      box-shadow: 0 0 0 10px #1a1a1a, 0 0 0 12px #333, 0 40px 80px rgba(0,0,0,0.9);
+    }
+
+    /* Display */
+    .display {
+      padding: 28px 10px 20px;
+      text-align: right;
+      min-height: 160px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .expression {
+      font-size: 24px;
+      color: rgba(255,255,255,0.4);
+      min-height: 32px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-bottom: 6px;
+    }
+
+    .result {
+      font-size: 80px;
+      font-weight: 300;
+      color: #fff;
+      line-height: 1;
+      letter-spacing: -2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: font-size 0.1s ease;
+    }
+
+    .result.medium { font-size: 60px; }
+    .result.small  { font-size: 44px; }
+    .result.xsmall { font-size: 34px; }
+
+    /* Button grid */
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    .btn {
+      height: 82px;
+      border: none;
+      border-radius: 50px;
+      font-size: 34px;
+      font-weight: 400;
+      cursor: pointer;
+      outline: none;
+      transition: filter 0.08s ease, transform 0.05s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn:active {
+      filter: brightness(1.5);
+      transform: scale(0.96);
+    }
+
+    /* Function buttons (top row) */
+    .btn-func {
+      background: #a5a5a5;
+      color: #000;
+    }
+
+    /* Operator buttons */
+    .btn-op {
+      background: #ff9f0a;
+      color: #fff;
+    }
+
+    .btn-op.active {
+      background: #fff;
+      color: #ff9f0a;
+    }
+
+    /* Number buttons */
+    .btn-num {
+      background: #333;
+      color: #fff;
+    }
+
+    /* Zero button (wide) */
+    .btn-zero {
+      grid-column: span 2;
+      border-radius: 50px;
+      justify-content: flex-start;
+      padding-left: 30px;
+    }
+
+    /* Ripple effect */
+    .btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.15);
+      border-radius: inherit;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .btn:active::after {
+      opacity: 1;
+    }
+
+    /* Scrollbar hide */
+    ::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="calculator">
+  <div class="display">
+    <div class="expression" id="expression"></div>
+    <div class="result" id="result">0</div>
+  </div>
+
+  <div class="buttons">
+    <!-- Row 1 -->
+    <button class="btn btn-func" data-action="ac">AC</button>
+    <button class="btn btn-func" data-action="sign">+/-</button>
+    <button class="btn btn-func" data-action="percent">%</button>
+    <button class="btn btn-op"   data-action="op" data-op="÷">÷</button>
+
+    <!-- Row 2 -->
+    <button class="btn btn-num"  data-action="num" data-num="7">7</button>
+    <button class="btn btn-num"  data-action="num" data-num="8">8</button>
+    <button class="btn btn-num"  data-action="num" data-num="9">9</button>
+    <button class="btn btn-op"   data-action="op" data-op="×">×</button>
+
+    <!-- Row 3 -->
+    <button class="btn btn-num"  data-action="num" data-num="4">4</button>
+    <button class="btn btn-num"  data-action="num" data-num="5">5</button>
+    <button class="btn btn-num"  data-action="num" data-num="6">6</button>
+    <button class="btn btn-op"   data-action="op" data-op="−">−</button>
+
+    <!-- Row 4 -->
+    <button class="btn btn-num"  data-action="num" data-num="1">1</button>
+    <button class="btn btn-num"  data-action="num" data-num="2">2</button>
+    <button class="btn btn-num"  data-action="num" data-num="3">3</button>
+    <button class="btn btn-op"   data-action="op" data-op="+">+</button>
+
+    <!-- Row 5 -->
+    <button class="btn btn-num btn-zero" data-action="num" data-num="0">0</button>
+    <button class="btn btn-num"  data-action="decimal">.</button>
+    <button class="btn btn-op"   data-action="equals">=</button>
+  </div>
+</div>
+
+<script>
+  const resultEl    = document.getElementById('result');
+  const expressionEl = document.getElementById('expression');
+
+  // State
+  let current     = '0';   // number being typed
+  let previous    = null;  // first operand
+  let operator    = null;  // pending operator
+  let justEvaled  = false; // true right after pressing =
+  let acMode      = true;  // show AC vs C
+
+  // ─── Helpers ──────────────────────────────────────────────────────────────
+
+  function formatNumber(n) {
+    // Guard against very long floats from JS arithmetic
+    let num = parseFloat(n);
+    if (isNaN(num)) return 'Error';
+
+    // Handle scientific notation edge cases
+    if (!isFinite(num)) return num > 0 ? '∞' : '-∞';
+
+    // Decide decimal places
+    let str = parseFloat(num.toPrecision(9)).toString();
+
+    // Format with thousands separator if integer-like
+    if (!str.includes('e') && !str.includes('E')) {
+      let [intPart, decPart] = str.split('.');
+      intPart = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      str = decPart !== undefined ? `${intPart}.${decPart}` : intPart;
+    }
+    return str;
+  }
+
+  function adaptFontSize(text) {
+    const len = text.replace(/[,\-]/g, '').length;
+    resultEl.classList.remove('medium', 'small', 'xsmall');
+    if (len > 13) resultEl.classList.add('xsmall');
+    else if (len > 10) resultEl.classList.add('small');
+    else if (len > 8)  resultEl.classList.add('medium');
+  }
+
+  function setDisplay(val) {
+    resultEl.textContent = val;
+    adaptFontSize(val);
+  }
+
+  function updateAC() {
+    const acBtn = document.querySelector('[data-action="ac"]');
+    acBtn.textContent = acMode ? 'AC' : 'C';
+  }
+
+  function opSymbol(op) {
+    return { '÷':'÷', '×':'×', '−':'−', '+':'+' }[op] || op;
+  }
+
+  // ─── Core logic ───────────────────────────────────────────────────────────
+
+  function compute(a, b, op) {
+    a = parseFloat(a);
+    b = parseFloat(b);
+    switch (op) {
+      case '÷': return b === 0 ? NaN : a / b;
+      case '×': return a * b;
+      case '−': return a - b;
+      case '+': return a + b;
+    }
+  }
+
+  function handleNumber(num) {
+    if (justEvaled) {
+      current = num;
+      previous = null;
+      operator = null;
+      justEvaled = false;
+      expressionEl.textContent = '';
+    } else if (current === '0' && num !== '.') {
+      current = num;
+    } else if (num === '.' && current.includes('.')) {
+      return; // ignore duplicate dot
+    } else {
+      if (current.replace('-', '').replace('.', '').length >= 9) return;
+      current += num;
+    }
+    acMode = false;
+    updateAC();
+    setDisplay(formatNumber(current));
+  }
+
+  function handleOperator(op) {
+    // Chain operations: compute pending first
+    if (operator && !justEvaled) {
+      const res = compute(previous, current, operator);
+      previous = String(res);
+      current  = String(res);
+      setDisplay(formatNumber(res));
+    } else {
+      previous = current;
+    }
+
+    operator    = op;
+    justEvaled  = false;
+    acMode      = true;
+    updateAC();
+
+    // Highlight active operator button
+    document.querySelectorAll('.btn-op').forEach(b => b.classList.remove('active'));
+    const opBtn = document.querySelector(`[data-op="${op}"]`);
+    if (opBtn) opBtn.classList.add('active');
+
+    expressionEl.textContent = `${formatNumber(previous)} ${opSymbol(op)}`;
+  }
+
+  function handleEquals() {
+    if (!operator || previous === null) return;
+
+    const a = previous;
+    const b = current;
+    expressionEl.textContent = `${formatNumber(a)} ${opSymbol(operator)} ${formatNumber(b)} =`;
+
+    const res = compute(a, b, operator);
+    if (isNaN(res)) {
+      setDisplay('Error');
+      resetState();
+      return;
+    }
+
+    current    = String(res);
+    previous   = null;
+    operator   = null;
+    justEvaled = true;
+    acMode     = true;
+    updateAC();
+
+    setDisplay(formatNumber(res));
+    document.querySelectorAll('.btn-op').forEach(b => b.classList.remove('active'));
+  }
+
+  function handleAC() {
+    if (acMode) {
+      resetState();
+    } else {
+      current = '0';
+      acMode  = true;
+      updateAC();
+      setDisplay('0');
+    }
+  }
+
+  function resetState() {
+    current    = '0';
+    previous   = null;
+    operator   = null;
+    justEvaled = false;
+    acMode     = true;
+    updateAC();
+    expressionEl.textContent = '';
+    setDisplay('0');
+    document.querySelectorAll('.btn-op').forEach(b => b.classList.remove('active'));
+  }
+
+  function handleSign() {
+    if (current === '0') return;
+    current = String(parseFloat(current) * -1);
+    setDisplay(formatNumber(current));
+  }
+
+  function handlePercent() {
+    current = String(parseFloat(current) / 100);
+    setDisplay(formatNumber(current));
+  }
+
+  // ─── Event delegation ─────────────────────────────────────────────────────
+
+  document.querySelector('.buttons').addEventListener('click', e => {
+    const btn = e.target.closest('.btn');
+    if (!btn) return;
+
+    const action = btn.dataset.action;
+
+    // De-highlight op buttons unless we just pressed an op
+    if (action !== 'op') {
+      document.querySelectorAll('.btn-op').forEach(b => b.classList.remove('active'));
+    }
+
+    switch (action) {
+      case 'num':     handleNumber(btn.dataset.num); break;
+      case 'decimal': handleNumber('.'); break;
+      case 'op':      handleOperator(btn.dataset.op); break;
+      case 'equals':  handleEquals(); break;
+      case 'ac':      handleAC(); break;
+      case 'sign':    handleSign(); break;
+      case 'percent': handlePercent(); break;
+    }
+  });
+
+  // ─── Keyboard support ─────────────────────────────────────────────────────
+
+  document.addEventListener('keydown', e => {
+    if (e.key >= '0' && e.key <= '9')  handleNumber(e.key);
+    else if (e.key === '.')            handleNumber('.');
+    else if (e.key === '+')            handleOperator('+');
+    else if (e.key === '-')            handleOperator('−');
+    else if (e.key === '*')            handleOperator('×');
+    else if (e.key === '/')            { e.preventDefault(); handleOperator('÷'); }
+    else if (e.key === 'Enter' || e.key === '=') handleEquals();
+    else if (e.key === 'Escape')       handleAC();
+    else if (e.key === 'Backspace')    handleAC();
+    else if (e.key === '%')            handlePercent();
+  });
+</script>
+</body>
+</html>
